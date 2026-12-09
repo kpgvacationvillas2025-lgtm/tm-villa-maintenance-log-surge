@@ -1,0 +1,48 @@
+name: Publish villa maintenance log to Surge
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: surge-villa-care-kpgvacationvillas
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      SURGE_DOMAIN: villa-care.kpgvacationvillas.com
+    steps:
+      - name: Check out the approved resource
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up Node.js
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          package-manager-cache: false
+
+      - name: Validate the target and prepare public files
+        run: python3 prepare_deploy.py
+
+      - name: Publish the static directory
+        env:
+          SURGE_TOKEN: ${{ secrets.SURGE_TOKEN }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [[ -z "${SURGE_TOKEN:-}" ]]; then
+            echo "::error::Add the domain-scoped SURGE_TOKEN repository secret in GitHub Settings before running this workflow. Do not paste it into chat or commit it."
+            exit 1
+          fi
+          if [[ "${SURGE_DOMAIN}" != "villa-care.kpgvacationvillas.com" ]]; then
+            echo "::error::The deployment target does not match the approved domain."
+            exit 1
+          fi
+          npx --yes surge@latest .publish "${SURGE_DOMAIN}"
